@@ -208,12 +208,12 @@
           <label class="form-label small text-warning mb-1">Jenjang Kelas</label>
           <select id="select-kelas" class="form-select">
             <option value="Semua">Semua Kelas</option>
-            <option value="1">Kelas 1 MI</option>
-            <option value="2">Kelas 2 MI</option>
-            <option value="3">Kelas 3 MI</option>
-            <option value="4">Kelas 4 MI</option>
-            <option value="5">Kelas 5 MI</option>
-            <option value="6">Kelas 6 MI</option>
+            <option value="1">Kelas 1 </option>
+            <option value="2">Kelas 2 </option>
+            <option value="3">Kelas 3 </option>
+            <option value="4">Kelas 4 </option>
+            <option value="5">Kelas 5 </option>
+            <option value="6">Kelas 6 </option>
           </select>
         </div>
         <div class="col-md-4 text-start">
@@ -327,12 +327,19 @@
       if (navigator.vibrate) navigator.vibrate(pattern);
     }
 
+    function normalizeKelas(val) {
+      const raw = String(val ?? "").trim().toLowerCase();
+      if (!raw || raw === "semua" || raw === "all") return "Semua";
+      const match = raw.match(/[1-6]/);
+      return match ? match[0] : raw;
+    }
+
     function getFilteredQuestions() {
-      const selectedKelas = selectKelas.value;
+      const selectedKelas = normalizeKelas(selectKelas.value);
       const selectedMapel = selectMapel.value;
 
       return allQuestions.filter(q => {
-        const qKelas = String(q.kelas || "Semua").trim();
+        const qKelas = normalizeKelas(q.kelas);
         const cocokKelas = selectedKelas === "Semua" || qKelas === "Semua" || qKelas === selectedKelas;
         const cocokMapel = selectedMapel === "Semua" || q.mapel === selectedMapel;
         return cocokKelas && cocokMapel;
@@ -350,17 +357,28 @@
 
     function populateMapelDropdown() {
       const currentVal = selectMapel.value;
-      const mapels = [...new Set(allQuestions.map(q => q.mapel))];
-      selectMapel.innerHTML = `<option value="Semua">Semua Mata Pelajaran (${allQuestions.length} soal)</option>`;
+      const selectedKelas = normalizeKelas(selectKelas.value);
+
+      const kelasPool = allQuestions.filter(q => {
+        const qKelas = normalizeKelas(q.kelas);
+        return selectedKelas === "Semua" || qKelas === "Semua" || qKelas === selectedKelas;
+      });
+
+      const mapels = [...new Set(kelasPool.map(q => q.mapel))];
+      selectMapel.innerHTML = `<option value="Semua">Semua Mata Pelajaran (${kelasPool.length} soal)</option>`;
+
       mapels.forEach(m => {
-        const count = allQuestions.filter(q => q.mapel === m).length;
+        const count = kelasPool.filter(q => q.mapel === m).length;
         const opt = document.createElement("option");
         opt.value = m;
         opt.textContent = `${m} (${count} soal)`;
         selectMapel.appendChild(opt);
       });
+
       if ([...selectMapel.options].some(o => o.value === currentVal)) {
         selectMapel.value = currentVal;
+      } else {
+        selectMapel.value = "Semua";
       }
       updateFilterPreview();
     }
@@ -371,7 +389,7 @@
       if (selectKelas.value !== "Semua" && !classInput.value.trim()) {
         classInput.value = `Kelas ${selectKelas.value}`;
       }
-      updateFilterPreview();
+      populateMapelDropdown();
     });
     selectMapel.addEventListener("change", updateFilterPreview);
 
@@ -529,7 +547,7 @@
     function loadQuestion() {
       const item = activeQuestions[currentQ];
       const labels = ["A", "B", "C", "D"];
-      const qKelas = String(item.kelas || selectKelas.value || "Semua").trim();
+      const qKelas = normalizeKelas(item.kelas || selectKelas.value || "Semua");
       qIndexEl.textContent = currentQ + 1;
       qTotalEl.textContent = activeQuestions.length;
       kelasBadge.textContent = qKelas === "Semua" ? "Semua Kelas" : `Kelas ${qKelas}`;
@@ -679,7 +697,7 @@
     document.getElementById("btn-menu").addEventListener("click", () => {
       stopTimer();
       gameActive = false;
-      updateFilterPreview();
+      populateMapelDropdown();
       document.getElementById("end-screen").classList.add("d-none");
       document.getElementById("start-screen").classList.remove("d-none");
     });
