@@ -137,7 +137,7 @@
     .status-screen {
       position: absolute;
       inset: 0;
-      background: rgba(15, 23, 42, 0.94);
+      background: rgba(15, 23, 42, 0.95);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -208,12 +208,12 @@
           <label class="form-label small text-warning mb-1">Jenjang Kelas</label>
           <select id="select-kelas" class="form-select">
             <option value="Semua">Semua Kelas</option>
-            <option value="1">Kelas 1 MI</option>
-            <option value="2">Kelas 2 MI</option>
-            <option value="3">Kelas 3 MI</option>
-            <option value="4">Kelas 4 MI</option>
-            <option value="5">Kelas 5 MI</option>
-            <option value="6">Kelas 6 MI</option>
+            <option value="1">Kelas 1 </option>
+            <option value="2">Kelas 2 </option>
+            <option value="3">Kelas 3 </option>
+            <option value="4">Kelas 4 </option>
+            <option value="5">Kelas 5 </option>
+            <option value="6">Kelas 6 </option>
           </select>
         </div>
         <div class="col-md-4 text-start">
@@ -236,9 +236,50 @@
         </div>
       </div>
 
-      <button id="btn-start" class="btn btn-warning btn-lg fw-bold px-5 rounded-pill shadow">
-        Mulai Game &amp; Aktifkan Kamera
-      </button>
+      <div class="d-flex flex-wrap justify-content-center gap-2">
+        <button id="btn-start" class="btn btn-warning btn-lg fw-bold px-5 rounded-pill shadow">
+          Mulai Game &amp; Aktifkan Kamera
+        </button>
+        <button id="btn-open-upload" class="btn btn-outline-info btn-lg fw-bold px-4 rounded-pill" type="button">
+          Upload Soal (Guru)
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel Upload & Timpa Soal (Guru) -->
+    <div class="status-screen d-none" id="upload-screen">
+      <div class="w-100 text-start" style="max-width: 560px;">
+        <h3 class="fw-bold text-info mb-1 text-center">Timpa Bank Soal Google Sheets</h3>
+        <p class="small text-light text-opacity-75 text-center mb-3">
+          File CSV/JSON akan menggantikan isi tab <strong>Soal</strong> (backup otomatis ke <strong>Soal_Backup</strong>).
+        </p>
+
+        <div class="mb-2">
+          <label class="form-label small text-warning mb-1">Kode PIN Guru</label>
+          <input type="password" id="teacher-pin" class="form-control" placeholder="Masukkan PIN guru">
+        </div>
+
+        <div class="mb-2">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label small text-warning mb-0">File Soal (.csv atau .json)</label>
+            <button id="btn-download-template" class="btn btn-link btn-sm text-info p-0 text-decoration-none" type="button">
+              Unduh Template CSV
+            </button>
+          </div>
+          <input type="file" id="question-file" class="form-control" accept=".csv,.json">
+        </div>
+
+        <div id="upload-preview" class="small text-info mb-3">Belum ada file dipilih.</div>
+
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+          <button id="btn-replace-questions" class="btn btn-danger fw-bold px-4 rounded-pill" type="button">
+            Timpa Soal Sekarang
+          </button>
+          <button id="btn-close-upload" class="btn btn-outline-light fw-bold px-4 rounded-pill" type="button">
+            Kembali
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Layar Selesai -->
@@ -276,6 +317,7 @@
     ];
 
     let allQuestions = [...DEFAULT_QUESTIONS];
+    let parsedUploadQuestions = [];
     let activeQuestions = [];
     let currentQ = 0;
     let score = 0;
@@ -314,6 +356,10 @@
     const mapelBadge = document.getElementById("mapel-badge");
     const filterWarning = document.getElementById("filter-warning");
     const rekapStatus = document.getElementById("rekap-status");
+    const uploadScreen = document.getElementById("upload-screen");
+    const uploadPreview = document.getElementById("upload-preview");
+    const questionFileInput = document.getElementById("question-file");
+    const teacherPinInput = document.getElementById("teacher-pin");
 
     function speakId(text) {
       if (!("speechSynthesis" in window)) return;
@@ -414,6 +460,182 @@
     if (DEFAULT_SHEETS_URL) {
       loadQuestionsFromSheets(DEFAULT_SHEETS_URL);
     }
+
+    function parseCsvRows(text) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let inQuotes = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (ch === '"' && inQuotes && next === '"') {
+          cell += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === "," && !inQuotes) {
+          row.push(cell);
+          cell = "";
+        } else if ((ch === "\n" || ch === "\r") && !inQuotes) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell);
+          if (row.some(c => c.trim() !== "")) rows.push(row);
+          row = [];
+          cell = "";
+        } else {
+          cell += ch;
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell);
+        if (row.some(c => c.trim() !== "")) rows.push(row);
+      }
+      return rows;
+    }
+
+    function mapAnswerIndex(val) {
+      const map = { A: 0, B: 1, C: 2, D: 3, "0": 0, "1": 1, "2": 2, "3": 3 };
+      const key = String(val ?? "A").trim().toUpperCase();
+      return map[key] ?? 0;
+    }
+
+    function parseQuestionsFile(fileName, content) {
+      if (fileName.toLowerCase().endsWith(".json")) {
+        const raw = JSON.parse(content);
+        if (!Array.isArray(raw)) throw new Error("JSON harus berupa array soal.");
+        return raw
+          .map(item => {
+            const q = String(item.q ?? item.pertanyaan ?? "").trim();
+            const opts = Array.isArray(item.options)
+              ? item.options
+              : [item.opsi_a, item.opsi_b, item.opsi_c, item.opsi_d];
+            const cleanOpts = [0, 1, 2, 3].map(i => String(opts[i] ?? "").trim());
+            if (!q || cleanOpts.some(o => o === "")) return null;
+            return {
+              kelas: String(item.kelas ?? "Semua").trim() || "Semua",
+              mapel: String(item.mapel ?? "Umum").trim() || "Umum",
+              q,
+              options: cleanOpts,
+              answer: mapAnswerIndex(item.answer ?? item.jawaban)
+            };
+          })
+          .filter(Boolean);
+      }
+
+      const rows = parseCsvRows(content);
+      if (rows.length < 2) return [];
+      const headers = rows[0].map(h => String(h).trim().toLowerCase());
+      const col = name => headers.indexOf(name);
+      const iKelas = col("kelas");
+      const iMapel = col("mapel");
+      const iQ = col("pertanyaan");
+      const iA = col("opsi_a");
+      const iB = col("opsi_b");
+      const iC = col("opsi_c");
+      const iD = col("opsi_d");
+      const iAns = col("jawaban");
+
+      return rows.slice(1)
+        .map(r => {
+          const q = iQ >= 0 ? String(r[iQ] ?? "").trim() : "";
+          const opts = [iA, iB, iC, iD].map(idx => (idx >= 0 ? String(r[idx] ?? "").trim() : ""));
+          if (!q || opts.some(o => o === "")) return null;
+          return {
+            kelas: iKelas >= 0 ? String(r[iKelas] ?? "Semua").trim() || "Semua" : "Semua",
+            mapel: iMapel >= 0 ? String(r[iMapel] ?? "Umum").trim() || "Umum" : "Umum",
+            q,
+            options: opts,
+            answer: mapAnswerIndex(iAns >= 0 ? r[iAns] : "A")
+          };
+        })
+        .filter(Boolean);
+    }
+
+    document.getElementById("btn-open-upload").addEventListener("click", () => {
+      uploadPreview.textContent = "Belum ada file dipilih.";
+      document.getElementById("start-screen").classList.add("d-none");
+      uploadScreen.classList.remove("d-none");
+    });
+
+    document.getElementById("btn-close-upload").addEventListener("click", () => {
+      uploadScreen.classList.add("d-none");
+      document.getElementById("start-screen").classList.remove("d-none");
+    });
+
+    document.getElementById("btn-download-template").addEventListener("click", () => {
+      const csv = [
+        "kelas,mapel,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,jawaban",
+        '1,Matematika,"Berapa 4 + 3 ?",6,7,8,9,B',
+        '3,PAI,"Rukun Islam ada berapa ?",3,4,5,6,C'
+      ].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "template_soal_mi.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    questionFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      parsedUploadQuestions = [];
+      if (!file) {
+        uploadPreview.textContent = "Belum ada file dipilih.";
+        return;
+      }
+      try {
+        const text = await file.text();
+        parsedUploadQuestions = parseQuestionsFile(file.name, text);
+        uploadPreview.textContent = `Terdeteksi ${parsedUploadQuestions.length} soal valid dari ${file.name}.`;
+      } catch (err) {
+        uploadPreview.textContent = `Gagal membaca file: ${err.message}`;
+      }
+    });
+
+    document.getElementById("btn-replace-questions").addEventListener("click", async () => {
+      const pin = teacherPinInput.value.trim();
+      if (!pin) {
+        uploadPreview.textContent = "Masukkan PIN guru terlebih dahulu.";
+        return;
+      }
+      if (parsedUploadQuestions.length === 0) {
+        uploadPreview.textContent = "Pilih file CSV/JSON dengan minimal 1 soal valid.";
+        return;
+      }
+
+      const yakin = confirm(`Timpa ${allQuestions.length} soal lama dengan ${parsedUploadQuestions.length} soal baru di Google Sheets?`);
+      if (!yakin) return;
+
+      uploadPreview.textContent = "Mengirim & menimpa soal di Google Sheets...";
+      try {
+        const res = await fetch(DEFAULT_SHEETS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "replace_questions",
+            pin,
+            questions: parsedUploadQuestions
+          })
+        });
+        const result = await res.json();
+        if (!result.ok) {
+          uploadPreview.textContent = `Gagal: ${result.message || "PIN salah atau server menolak."}`;
+          return;
+        }
+        allQuestions = [...parsedUploadQuestions];
+        selectMapel.value = "Semua";
+        populateMapelDropdown();
+        teacherPinInput.value = "";
+        questionFileInput.value = "";
+        parsedUploadQuestions = [];
+        uploadPreview.textContent = `Berhasil menimpa bank soal (${result.count} soal aktif) ✓`;
+      } catch (err) {
+        uploadPreview.textContent = "Gagal menghubungi Apps Script. Cek deploy & akses 'Anyone'.";
+      }
+    });
 
     document.getElementById("btn-fullscreen").addEventListener("click", async () => {
       try {
@@ -685,6 +907,7 @@
 
       rekapStatus.textContent = "";
       document.getElementById("start-screen").classList.add("d-none");
+      uploadScreen.classList.add("d-none");
       document.getElementById("end-screen").classList.add("d-none");
       document.getElementById("exit-screen").classList.add("d-none");
       score = 0;
@@ -708,6 +931,7 @@
       populateMapelDropdown();
       document.getElementById("end-screen").classList.add("d-none");
       document.getElementById("exit-screen").classList.add("d-none");
+      uploadScreen.classList.add("d-none");
       document.getElementById("start-screen").classList.remove("d-none");
     });
 
