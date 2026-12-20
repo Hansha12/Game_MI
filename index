@@ -221,7 +221,7 @@
         <div class="col-12 text-start">
           <label class="form-label small text-warning mb-1">URL Google Apps Script (Soal &amp; Rekap)</label>
           <div class="input-group input-group-sm">
-            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/AKfycbyoYgL52yod178UEPq6z3dsYue2SNGpoi_XtZNmz-qm4Rz5ReT7NqzyrlsBxiTIxcXeCg/exec">
             <button id="btn-load-sheets" class="btn btn-outline-warning" type="button">Muat Soal</button>
           </div>
           <div id="load-status" class="form-text text-info small">Sedang menggunakan bank soal bawaan.</div>
@@ -248,7 +248,7 @@
 
   <script>
     // Opsional: isi URL /exec Google Apps Script Anda di sini agar otomatis terisi
-    const DEFAULT_SHEETS_URL = "";
+    const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbyoYgL52yod178UEPq6z3dsYue2SNGpoi_XtZNmz-qm4Rz5ReT7NqzyrlsBxiTIxcXeCg/exec";
 
     const DEFAULT_QUESTIONS = [
       { mapel: "Matematika", q: "Berapakah hasil dari 7 × 6 ?", options: ["36", "42", "48", "54"], answer: 1 },
