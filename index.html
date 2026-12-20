@@ -154,6 +154,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mx-auto gap-2" style="max-width: 960px;">
       <h4 class="fw-bold mb-0 text-warning">🎯 Kuis Jari MI</h4>
       <div class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="badge bg-secondary fs-6 px-3 py-2" id="kelas-badge">Semua Kelas</span>
         <span class="badge bg-info text-dark fs-6 px-3 py-2" id="mapel-badge">Semua Mapel</span>
         <span class="badge bg-warning text-dark fs-6 px-3 py-2">⏱ <span id="timer-text">15</span>d</span>
         <span class="badge bg-primary fs-6 px-3 py-2">Soal: <span id="q-index">1</span>/<span id="q-total">0</span></span>
@@ -194,22 +195,34 @@
     <!-- Layar Awal + Pengaturan -->
     <div class="status-screen" id="start-screen">
       <h2 class="fw-bold text-warning mb-2">Kuis Interaktif Sentuh Udara</h2>
-      <div class="row g-2 mb-3 w-100" style="max-width: 560px;">
-        <div class="col-md-7 text-start">
+      <div class="row g-2 mb-3 w-100" style="max-width: 600px;">
+        <div class="col-md-6 text-start">
           <label class="form-label small text-warning mb-1">Nama Siswa</label>
           <input type="text" id="student-name" class="form-control" placeholder="Contoh: Ahmad">
         </div>
-        <div class="col-md-5 text-start">
-          <label class="form-label small text-warning mb-1">Kelas</label>
+        <div class="col-md-6 text-start">
+          <label class="form-label small text-warning mb-1">Rombel / Kelas Detail</label>
           <input type="text" id="student-class" class="form-control" placeholder="Contoh: 4A">
         </div>
-        <div class="col-md-7 text-start">
+        <div class="col-md-4 text-start">
+          <label class="form-label small text-warning mb-1">Jenjang Kelas</label>
+          <select id="select-kelas" class="form-select">
+            <option value="Semua">Semua Kelas</option>
+            <option value="1">Kelas 1 MI</option>
+            <option value="2">Kelas 2 MI</option>
+            <option value="3">Kelas 3 MI</option>
+            <option value="4">Kelas 4 MI</option>
+            <option value="5">Kelas 5 MI</option>
+            <option value="6">Kelas 6 MI</option>
+          </select>
+        </div>
+        <div class="col-md-4 text-start">
           <label class="form-label small text-warning mb-1">Mata Pelajaran</label>
           <select id="select-mapel" class="form-select">
             <option value="Semua">Semua Mata Pelajaran</option>
           </select>
         </div>
-        <div class="col-md-5 text-start">
+        <div class="col-md-4 text-start">
           <label class="form-label small text-warning mb-1">Timer per Soal</label>
           <select id="select-timer" class="form-select">
             <option value="10">10 Detik</option>
@@ -221,10 +234,11 @@
         <div class="col-12 text-start">
           <label class="form-label small text-warning mb-1">URL Google Apps Script (Soal &amp; Rekap)</label>
           <div class="input-group input-group-sm">
-            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/AKfycbyoYgL52yod178UEPq6z3dsYue2SNGpoi_XtZNmz-qm4Rz5ReT7NqzyrlsBxiTIxcXeCg/exec">
+            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
             <button id="btn-load-sheets" class="btn btn-outline-warning" type="button">Muat Soal</button>
           </div>
           <div id="load-status" class="form-text text-info small">Sedang menggunakan bank soal bawaan.</div>
+          <div id="filter-warning" class="form-text text-warning small fw-semibold"></div>
         </div>
       </div>
 
@@ -241,23 +255,22 @@
       <p id="rekap-status" class="small text-info mb-4"></p>
       <div class="d-flex gap-2">
         <button id="btn-restart" class="btn btn-warning btn-lg fw-bold px-4 rounded-pill">Main Lagi</button>
-        <button id="btn-menu" class="btn btn-outline-light btn-lg fw-bold px-4 rounded-pill">Ganti Mapel</button>
+        <button id="btn-menu" class="btn btn-outline-light btn-lg fw-bold px-4 rounded-pill">Ganti Kelas / Mapel</button>
       </div>
     </div>
   </div>
 
   <script>
-    // Opsional: isi URL /exec Google Apps Script Anda di sini agar otomatis terisi
     const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbyoYgL52yod178UEPq6z3dsYue2SNGpoi_XtZNmz-qm4Rz5ReT7NqzyrlsBxiTIxcXeCg/exec";
 
     const DEFAULT_QUESTIONS = [
-      { mapel: "Matematika", q: "Berapakah hasil dari 7 × 6 ?", options: ["36", "42", "48", "54"], answer: 1 },
-      { mapel: "Matematika", q: "Hasil dari 45 + 28 adalah ...", options: ["63", "73", "75", "83"], answer: 1 },
-      { mapel: "PAI", q: "Rukun Islam yang ke-2 adalah ...", options: ["Syahadat", "Zakat", "Shalat", "Puasa"], answer: 2 },
-      { mapel: "PAI", q: "Shalat Maghrib terdiri dari berapa rakaat?", options: ["2 rakaat", "3 rakaat", "4 rakaat", "5 rakaat"], answer: 1 },
-      { mapel: "Bahasa Arab", q: "Bahasa Arabnya 'Buku' adalah ...", options: ["Qalamun", "Kitabun", "Babun", "Kursiyyun"], answer: 1 },
-      { mapel: "Bahasa Arab", q: "Arti dari kata 'Maktabun' adalah ...", options: ["Kursi", "Pintu", "Meja", "Papan tulis"], answer: 2 },
-      { mapel: "Umum", q: "Ibu kota Provinsi Jawa Tengah adalah ...", options: ["Semarang", "Surabaya", "Bandung", "Yogyakarta"], answer: 0 }
+      { kelas: "1", mapel: "Matematika", q: "Berapakah hasil dari 4 + 3 ?", options: ["6", "7", "8", "9"], answer: 1 },
+      { kelas: "2", mapel: "PAI", q: "Jumlah rukun iman ada ...", options: ["4", "5", "6", "7"], answer: 2 },
+      { kelas: "3", mapel: "Bahasa Arab", q: "Bahasa Arabnya 'Buku' adalah ...", options: ["Qalamun", "Kitabun", "Babun", "Kursiyyun"], answer: 1 },
+      { kelas: "4", mapel: "Matematika", q: "Berapakah hasil dari 7 × 6 ?", options: ["36", "42", "48", "54"], answer: 1 },
+      { kelas: "4", mapel: "PAI", q: "Shalat Maghrib terdiri dari berapa rakaat?", options: ["2 rakaat", "3 rakaat", "4 rakaat", "5 rakaat"], answer: 1 },
+      { kelas: "5", mapel: "PAI", q: "Rukun Islam yang ke-2 adalah ...", options: ["Syahadat", "Zakat", "Shalat", "Puasa"], answer: 2 },
+      { kelas: "6", mapel: "Umum", q: "Ibu kota Provinsi Jawa Tengah adalah ...", options: ["Semarang", "Surabaya", "Bandung", "Yogyakarta"], answer: 0 }
     ];
 
     let allQuestions = [...DEFAULT_QUESTIONS];
@@ -291,11 +304,14 @@
     const scoreEl = document.getElementById("score");
     const timerTextEl = document.getElementById("timer-text");
     const timerBarEl = document.getElementById("timer-bar");
+    const selectKelas = document.getElementById("select-kelas");
     const selectMapel = document.getElementById("select-mapel");
     const selectTimer = document.getElementById("select-timer");
+    const kelasBadge = document.getElementById("kelas-badge");
     const mapelBadge = document.getElementById("mapel-badge");
     const sheetsUrlInput = document.getElementById("sheets-url");
     const loadStatus = document.getElementById("load-status");
+    const filterWarning = document.getElementById("filter-warning");
     const rekapStatus = document.getElementById("rekap-status");
 
     function speakId(text) {
@@ -311,7 +327,29 @@
       if (navigator.vibrate) navigator.vibrate(pattern);
     }
 
+    function getFilteredQuestions() {
+      const selectedKelas = selectKelas.value;
+      const selectedMapel = selectMapel.value;
+
+      return allQuestions.filter(q => {
+        const qKelas = String(q.kelas || "Semua").trim();
+        const cocokKelas = selectedKelas === "Semua" || qKelas === "Semua" || qKelas === selectedKelas;
+        const cocokMapel = selectedMapel === "Semua" || q.mapel === selectedMapel;
+        return cocokKelas && cocokMapel;
+      });
+    }
+
+    function updateFilterPreview() {
+      const count = getFilteredQuestions().length;
+      if (count === 0) {
+        filterWarning.textContent = "Belum ada soal untuk kombinasi kelas & mapel ini.";
+      } else {
+        filterWarning.textContent = `Tersedia ${count} soal siap dimainkan.`;
+      }
+    }
+
     function populateMapelDropdown() {
+      const currentVal = selectMapel.value;
       const mapels = [...new Set(allQuestions.map(q => q.mapel))];
       selectMapel.innerHTML = `<option value="Semua">Semua Mata Pelajaran (${allQuestions.length} soal)</option>`;
       mapels.forEach(m => {
@@ -321,8 +359,21 @@
         opt.textContent = `${m} (${count} soal)`;
         selectMapel.appendChild(opt);
       });
+      if ([...selectMapel.options].some(o => o.value === currentVal)) {
+        selectMapel.value = currentVal;
+      }
+      updateFilterPreview();
     }
     populateMapelDropdown();
+
+    selectKelas.addEventListener("change", () => {
+      const classInput = document.getElementById("student-class");
+      if (selectKelas.value !== "Semua" && !classInput.value.trim()) {
+        classInput.value = `Kelas ${selectKelas.value}`;
+      }
+      updateFilterPreview();
+    });
+    selectMapel.addEventListener("change", updateFilterPreview);
 
     async function loadQuestionsFromSheets(url) {
       if (!url) {
@@ -368,6 +419,8 @@
         return;
       }
       rekapStatus.textContent = "Mengirim rekap skor ke Google Sheets...";
+      const jenjang = selectKelas.value === "Semua" ? "Semua" : `Kelas ${selectKelas.value}`;
+      const rombel = document.getElementById("student-class").value.trim();
       try {
         await fetch(url, {
           method: "POST",
@@ -375,7 +428,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             nama: document.getElementById("student-name").value.trim() || "Tanpa Nama",
-            kelas: document.getElementById("student-class").value.trim() || "-",
+            kelas: rombel ? `${jenjang} (${rombel})` : jenjang,
             mapel: selectMapel.value,
             skor: finalScore,
             totalSoal: activeQuestions.length
@@ -461,8 +514,10 @@
           gameActive = false;
           stopTimer();
           const nama = document.getElementById("student-name").value.trim() || "Siswa";
-          const kelas = document.getElementById("student-class").value.trim() || "-";
-          document.getElementById("summary-student").textContent = `${nama} • Kelas ${kelas}`;
+          const jenjang = selectKelas.value === "Semua" ? "Semua Kelas" : `Kelas ${selectKelas.value}`;
+          const rombel = document.getElementById("student-class").value.trim();
+          const labelKelas = rombel ? `${jenjang} • ${rombel}` : jenjang;
+          document.getElementById("summary-student").textContent = `${nama} • ${labelKelas}`;
           document.getElementById("final-score").textContent = score;
           document.getElementById("end-screen").classList.remove("d-none");
           speakId(`Terima kasih, skor kamu ${score}`);
@@ -474,8 +529,10 @@
     function loadQuestion() {
       const item = activeQuestions[currentQ];
       const labels = ["A", "B", "C", "D"];
+      const qKelas = String(item.kelas || selectKelas.value || "Semua").trim();
       qIndexEl.textContent = currentQ + 1;
       qTotalEl.textContent = activeQuestions.length;
+      kelasBadge.textContent = qKelas === "Semua" ? "Semua Kelas" : `Kelas ${qKelas}`;
       mapelBadge.textContent = item.mapel;
       questionText.textContent = item.q;
       feedbackText.textContent = "Arahkan ujung jari telunjuk ke kotak jawaban & tahan 1,2 detik";
@@ -593,13 +650,13 @@
     }
 
     async function beginSession() {
-      const selectedMapel = selectMapel.value;
       timerLimit = parseInt(selectTimer.value, 10) || 15;
-      activeQuestions = selectedMapel === "Semua"
-        ? [...allQuestions]
-        : allQuestions.filter(q => q.mapel === selectedMapel);
+      activeQuestions = getFilteredQuestions();
 
-      if (activeQuestions.length === 0) return;
+      if (activeQuestions.length === 0) {
+        updateFilterPreview();
+        return;
+      }
 
       rekapStatus.textContent = "";
       document.getElementById("start-screen").classList.add("d-none");
@@ -622,6 +679,7 @@
     document.getElementById("btn-menu").addEventListener("click", () => {
       stopTimer();
       gameActive = false;
+      updateFilterPreview();
       document.getElementById("end-screen").classList.add("d-none");
       document.getElementById("start-screen").classList.remove("d-none");
     });
