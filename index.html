@@ -208,12 +208,12 @@
           <label class="form-label small text-warning mb-1">Jenjang Kelas</label>
           <select id="select-kelas" class="form-select">
             <option value="Semua">Semua Kelas</option>
-            <option value="1">Kelas 1 </option>
-            <option value="2">Kelas 2 </option>
-            <option value="3">Kelas 3 </option>
-            <option value="4">Kelas 4 </option>
-            <option value="5">Kelas 5 </option>
-            <option value="6">Kelas 6 </option>
+            <option value="1">Kelas 1 MI</option>
+            <option value="2">Kelas 2 MI</option>
+            <option value="3">Kelas 3 MI</option>
+            <option value="4">Kelas 4 MI</option>
+            <option value="5">Kelas 5 MI</option>
+            <option value="6">Kelas 6 MI</option>
           </select>
         </div>
         <div class="col-md-4 text-start">
@@ -247,10 +247,18 @@
       <p class="mb-1 text-light" id="summary-student">Siswa: -</p>
       <p class="fs-3 mb-2">Skor Kamu: <strong id="final-score" class="text-success">0</strong> / 100</p>
       <p id="rekap-status" class="small text-info mb-4"></p>
-      <div class="d-flex gap-2">
+      <div class="d-flex flex-wrap justify-content-center gap-2">
         <button id="btn-restart" class="btn btn-warning btn-lg fw-bold px-4 rounded-pill">Main Lagi</button>
         <button id="btn-menu" class="btn btn-outline-light btn-lg fw-bold px-4 rounded-pill">Ganti Kelas / Mapel</button>
+        <button id="btn-exit" class="btn btn-danger btn-lg fw-bold px-4 rounded-pill">Keluar</button>
       </div>
+    </div>
+
+    <!-- Layar Keluar -->
+    <div class="status-screen d-none" id="exit-screen">
+      <h2 class="fw-bold text-warning mb-2">Terima Kasih! 👋</h2>
+      <p class="text-light mb-4">Sesi kuis telah diakhiri dan kamera sudah dimatikan.</p>
+      <button id="btn-back-menu" class="btn btn-warning btn-lg fw-bold px-5 rounded-pill">Buka Menu Kuis Lagi</button>
     </div>
   </div>
 
@@ -283,6 +291,7 @@
     let hoverIdx = -1;
     let hoverStartTime = 0;
     let cameraStarted = false;
+    let cameraInstance = null;
 
     const stage = document.getElementById("stage");
     const videoEl = document.getElementById("input_video");
@@ -628,6 +637,21 @@
       checkHover(px, py);
     }
 
+    async function stopCamera() {
+      if (cameraInstance && typeof cameraInstance.stop === "function") {
+        try { await cameraInstance.stop(); } catch (e) {}
+      }
+      const stream = videoEl.srcObject;
+      if (stream && typeof stream.getTracks === "function") {
+        stream.getTracks().forEach(track => track.stop());
+      }
+      videoEl.srcObject = null;
+      cameraStarted = false;
+      cursorEl.style.display = "none";
+      dwellRingEl.style.display = "none";
+      handStatus.textContent = "Kamera belum aktif";
+    }
+
     async function initCamera() {
       if (cameraStarted) return;
       handStatus.textContent = "Memuat deteksi tangan...";
@@ -641,12 +665,12 @@
         minTrackingConfidence: 0.6
       });
       hands.onResults(onHandResults);
-      const camera = new Camera(videoEl, {
+      cameraInstance = new Camera(videoEl, {
         onFrame: async () => { await hands.send({ image: videoEl }); },
         width: 960,
         height: 540
       });
-      await camera.start();
+      await cameraInstance.start();
       cameraStarted = true;
     }
 
@@ -662,6 +686,7 @@
       rekapStatus.textContent = "";
       document.getElementById("start-screen").classList.add("d-none");
       document.getElementById("end-screen").classList.add("d-none");
+      document.getElementById("exit-screen").classList.add("d-none");
       score = 0;
       currentQ = 0;
       scoreEl.textContent = "0";
@@ -682,6 +707,25 @@
       gameActive = false;
       populateMapelDropdown();
       document.getElementById("end-screen").classList.add("d-none");
+      document.getElementById("exit-screen").classList.add("d-none");
+      document.getElementById("start-screen").classList.remove("d-none");
+    });
+
+    document.getElementById("btn-exit").addEventListener("click", async () => {
+      stopTimer();
+      gameActive = false;
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch (e) {}
+      }
+      await stopCamera();
+      document.getElementById("end-screen").classList.add("d-none");
+      document.getElementById("exit-screen").classList.remove("d-none");
+      try { window.close(); } catch (e) {}
+    });
+
+    document.getElementById("btn-back-menu").addEventListener("click", () => {
+      populateMapelDropdown();
+      document.getElementById("exit-screen").classList.add("d-none");
       document.getElementById("start-screen").classList.remove("d-none");
     });
   </script>
