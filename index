@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kuis Jari Interaktif MI</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    body {
+      background: #0f172a;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      aspect-ratio: 16 / 9;
+      margin: 0 auto;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #1e293b;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .stage-wrapper:fullscreen {
+      max-width: 100vw;
+      width: 100vw;
+      height: 100vh;
+      aspect-ratio: auto;
+      border-radius: 0;
+    }
+    #input_video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .game-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.25);
+    }
+    .question-bar {
+      background: rgba(15, 23, 42, 0.88);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 16px;
+      padding: 12px 20px;
+      text-align: center;
+      backdrop-filter: blur(6px);
+    }
+    .timer-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    #timer-bar {
+      height: 100%;
+      width: 100%;
+      background: #22c55e;
+      transition: width 0.2s linear, background-color 0.3s;
+    }
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px 120px;
+      margin: auto 0;
+      padding: 0 12px;
+    }
+    .option-box {
+      position: relative;
+      background: rgba(30, 41, 59, 0.84);
+      border: 4px solid #38bdf8;
+      border-radius: 18px;
+      padding: 18px 16px;
+      text-align: center;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #f8fafc;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      backdrop-filter: blur(4px);
+    }
+    .option-box.hovering {
+      transform: scale(1.06);
+      background: rgba(2, 132, 199, 0.92);
+      border-color: #fde047;
+    }
+    .option-box.correct {
+      background: rgba(22, 163, 74, 0.94);
+      border-color: #86efac;
+    }
+    .option-box.wrong {
+      background: rgba(220, 38, 38, 0.94);
+      border-color: #fca5a5;
+    }
+    #finger-cursor {
+      position: absolute;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fde047 25%, rgba(250, 204, 21, 0.35) 100%);
+      border: 3px solid #fff;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      display: none;
+      z-index: 20;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.9);
+    }
+    #dwell-ring {
+      position: absolute;
+      width: 64px;
+      height: 64px;
+      transform: translate(-50%, -50%) rotate(-90deg);
+      pointer-events: none;
+      display: none;
+      z-index: 19;
+    }
+    #dwell-progress {
+      fill: none;
+      stroke: #fde047;
+      stroke-width: 6;
+      stroke-linecap: round;
+      stroke-dasharray: 175.9;
+      stroke-dashoffset: 175.9;
+    }
+    .status-screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.94);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+      text-align: center;
+      padding: 24px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body class="py-3">
+  <div class="container text-center mb-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mx-auto gap-2" style="max-width: 960px;">
+      <h4 class="fw-bold mb-0 text-warning">🎯 Kuis Jari MI</h4>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <span class="badge bg-info text-dark fs-6 px-3 py-2" id="mapel-badge">Semua Mapel</span>
+        <span class="badge bg-warning text-dark fs-6 px-3 py-2">⏱ <span id="timer-text">15</span>d</span>
+        <span class="badge bg-primary fs-6 px-3 py-2">Soal: <span id="q-index">1</span>/<span id="q-total">0</span></span>
+        <span class="badge bg-success fs-6 px-3 py-2">Skor: <span id="score">0</span></span>
+        <button id="btn-fullscreen" class="btn btn-sm btn-outline-light" type="button">⛶ Fullscreen</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage-wrapper" id="stage">
+    <video id="input_video" playsinline></video>
+
+    <svg id="dwell-ring" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="6"></circle>
+      <circle id="dwell-progress" cx="32" cy="32" r="28"></circle>
+    </svg>
+    <div id="finger-cursor"></div>
+
+    <div class="game-overlay" id="game-ui">
+      <div class="question-bar">
+        <div id="question-text" class="fs-4 fw-bold">Siap bermain?</div>
+        <div id="feedback-text" class="small text-warning mt-1 fw-semibold">Arahkan ujung jari telunjuk ke kotak jawaban &amp; tahan 1,2 detik</div>
+        <div class="timer-track"><div id="timer-bar"></div></div>
+      </div>
+
+      <div class="options-grid" id="options-container">
+        <div class="option-box" data-idx="0">A. -</div>
+        <div class="option-box" data-idx="1">B. -</div>
+        <div class="option-box" data-idx="2">C. -</div>
+        <div class="option-box" data-idx="3">D. -</div>
+      </div>
+
+      <div class="text-center">
+        <span class="badge bg-dark bg-opacity-75 px-3 py-2" id="hand-status">Kamera belum aktif</span>
+      </div>
+    </div>
+
+    <!-- Layar Awal + Pengaturan -->
+    <div class="status-screen" id="start-screen">
+      <h2 class="fw-bold text-warning mb-2">Kuis Interaktif Sentuh Udara</h2>
+      <div class="row g-2 mb-3 w-100" style="max-width: 560px;">
+        <div class="col-md-7 text-start">
+          <label class="form-label small text-warning mb-1">Nama Siswa</label>
+          <input type="text" id="student-name" class="form-control" placeholder="Contoh: Ahmad">
+        </div>
+        <div class="col-md-5 text-start">
+          <label class="form-label small text-warning mb-1">Kelas</label>
+          <input type="text" id="student-class" class="form-control" placeholder="Contoh: 4A">
+        </div>
+        <div class="col-md-7 text-start">
+          <label class="form-label small text-warning mb-1">Mata Pelajaran</label>
+          <select id="select-mapel" class="form-select">
+            <option value="Semua">Semua Mata Pelajaran</option>
+          </select>
+        </div>
+        <div class="col-md-5 text-start">
+          <label class="form-label small text-warning mb-1">Timer per Soal</label>
+          <select id="select-timer" class="form-select">
+            <option value="10">10 Detik</option>
+            <option value="15" selected>15 Detik</option>
+            <option value="20">20 Detik</option>
+            <option value="30">30 Detik</option>
+          </select>
+        </div>
+        <div class="col-12 text-start">
+          <label class="form-label small text-warning mb-1">URL Google Apps Script (Soal &amp; Rekap)</label>
+          <div class="input-group input-group-sm">
+            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+            <button id="btn-load-sheets" class="btn btn-outline-warning" type="button">Muat Soal</button>
+          </div>
+          <div id="load-status" class="form-text text-info small">Sedang menggunakan bank soal bawaan.</div>
+        </div>
+      </div>
+
+      <button id="btn-start" class="btn btn-warning btn-lg fw-bold px-5 rounded-pill shadow">
+        Mulai Game &amp; Aktifkan Kamera
+      </button>
+    </div>
+
+    <!-- Layar Selesai -->
+    <div class="status-screen d-none" id="end-screen">
+      <h1 class="display-5 fw-bold text-warning mb-2">Selesai! 🎉</h1>
+      <p class="mb-1 text-light" id="summary-student">Siswa: -</p>
+      <p class="fs-3 mb-2">Skor Kamu: <strong id="final-score" class="text-success">0</strong> / 100</p>
+      <p id="rekap-status" class="small text-info mb-4"></p>
+      <div class="d-flex gap-2">
+        <button id="btn-restart" class="btn btn-warning btn-lg fw-bold px-4 rounded-pill">Main Lagi</button>
+        <button id="btn-menu" class="btn btn-outline-light btn-lg fw-bold px-4 rounded-pill">Ganti Mapel</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Opsional: isi URL /exec Google Apps Script Anda di sini agar otomatis terisi
+    const DEFAULT_SHEETS_URL = "";
+
+    const DEFAULT_QUESTIONS = [
+      { mapel: "Matematika", q: "Berapakah hasil dari 7 × 6 ?", options: ["36", "42", "48", "54"], answer: 1 },
+      { mapel: "Matematika", q: "Hasil dari 45 + 28 adalah ...", options: ["63", "73", "75", "83"], answer: 1 },
+      { mapel: "PAI", q: "Rukun Islam yang ke-2 adalah ...", options: ["Syahadat", "Zakat", "Shalat", "Puasa"], answer: 2 },
+      { mapel: "PAI", q: "Shalat Maghrib terdiri dari berapa rakaat?", options: ["2 rakaat", "3 rakaat", "4 rakaat", "5 rakaat"], answer: 1 },
+      { mapel: "Bahasa Arab", q: "Bahasa Arabnya 'Buku' adalah ...", options: ["Qalamun", "Kitabun", "Babun", "Kursiyyun"], answer: 1 },
+      { mapel: "Bahasa Arab", q: "Arti dari kata 'Maktabun' adalah ...", options: ["Kursi", "Pintu", "Meja", "Papan tulis"], answer: 2 },
+      { mapel: "Umum", q: "Ibu kota Provinsi Jawa Tengah adalah ...", options: ["Semarang", "Surabaya", "Bandung", "Yogyakarta"], answer: 0 }
+    ];
+
+    let allQuestions = [...DEFAULT_QUESTIONS];
+    let activeQuestions = [];
+    let currentQ = 0;
+    let score = 0;
+    let locked = false;
+    let gameActive = false;
+
+    let timerLimit = 15;
+    let timeLeft = 15;
+    let timerInterval = null;
+
+    const DWELL_MS = 1200;
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 28;
+    let hoverIdx = -1;
+    let hoverStartTime = 0;
+    let cameraStarted = false;
+
+    const stage = document.getElementById("stage");
+    const videoEl = document.getElementById("input_video");
+    const cursorEl = document.getElementById("finger-cursor");
+    const dwellRingEl = document.getElementById("dwell-ring");
+    const dwellProgressEl = document.getElementById("dwell-progress");
+    const optionEls = Array.from(document.querySelectorAll(".option-box"));
+    const questionText = document.getElementById("question-text");
+    const feedbackText = document.getElementById("feedback-text");
+    const handStatus = document.getElementById("hand-status");
+    const qIndexEl = document.getElementById("q-index");
+    const qTotalEl = document.getElementById("q-total");
+    const scoreEl = document.getElementById("score");
+    const timerTextEl = document.getElementById("timer-text");
+    const timerBarEl = document.getElementById("timer-bar");
+    const selectMapel = document.getElementById("select-mapel");
+    const selectTimer = document.getElementById("select-timer");
+    const mapelBadge = document.getElementById("mapel-badge");
+    const sheetsUrlInput = document.getElementById("sheets-url");
+    const loadStatus = document.getElementById("load-status");
+    const rekapStatus = document.getElementById("rekap-status");
+
+    function speakId(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "id-ID";
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function vibrateBrief(pattern = 50) {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    }
+
+    function populateMapelDropdown() {
+      const mapels = [...new Set(allQuestions.map(q => q.mapel))];
+      selectMapel.innerHTML = `<option value="Semua">Semua Mata Pelajaran (${allQuestions.length} soal)</option>`;
+      mapels.forEach(m => {
+        const count = allQuestions.filter(q => q.mapel === m).length;
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = `${m} (${count} soal)`;
+        selectMapel.appendChild(opt);
+      });
+    }
+    populateMapelDropdown();
+
+    async function loadQuestionsFromSheets(url) {
+      if (!url) {
+        loadStatus.textContent = "Masukkan URL Web App Google Apps Script terlebih dahulu.";
+        return;
+      }
+      loadStatus.textContent = "Mengambil soal dari Google Sheets...";
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          allQuestions = data;
+          populateMapelDropdown();
+          loadStatus.textContent = `Berhasil memuat ${data.length} soal dari Google Sheets ✓`;
+        } else {
+          loadStatus.textContent = "Data kosong atau format sheet belum sesuai.";
+        }
+      } catch (err) {
+        loadStatus.textContent = "Gagal memuat. Pastikan Deploy Apps Script diset 'Anyone'.";
+      }
+    }
+
+    if (DEFAULT_SHEETS_URL) {
+      sheetsUrlInput.value = DEFAULT_SHEETS_URL;
+      loadQuestionsFromSheets(DEFAULT_SHEETS_URL);
+    }
+
+    document.getElementById("btn-fullscreen").addEventListener("click", async () => {
+      try {
+        if (!document.fullscreenElement) await stage.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (e) {}
+    });
+
+    document.getElementById("btn-load-sheets").addEventListener("click", () => {
+      loadQuestionsFromSheets(sheetsUrlInput.value.trim());
+    });
+
+    async function sendRekapToSheets(finalScore) {
+      const url = sheetsUrlInput.value.trim();
+      if (!url) {
+        rekapStatus.textContent = "Rekap tidak dikirim (URL Google Sheets kosong).";
+        return;
+      }
+      rekapStatus.textContent = "Mengirim rekap skor ke Google Sheets...";
+      try {
+        await fetch(url, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nama: document.getElementById("student-name").value.trim() || "Tanpa Nama",
+            kelas: document.getElementById("student-class").value.trim() || "-",
+            mapel: selectMapel.value,
+            skor: finalScore,
+            totalSoal: activeQuestions.length
+          })
+        });
+        rekapStatus.textContent = "Rekap skor berhasil dikirim ke sheet Rekap ✓";
+      } catch (e) {
+        rekapStatus.textContent = "Gagal mengirim rekap skor.";
+      }
+    }
+
+    function playTone(type) {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      if (type === "correct") {
+        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12);
+        osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.24);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.45);
+      } else {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(220, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(140, ctx.currentTime + 0.35);
+        gain.gain.setValueAtTime(0.2, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      }
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+    function startTimer() {
+      stopTimer();
+      timeLeft = timerLimit;
+      timerTextEl.textContent = timeLeft;
+      timerBarEl.style.width = "100%";
+      timerBarEl.style.backgroundColor = "#22c55e";
+
+      timerInterval = setInterval(() => {
+        if (!gameActive || locked) return;
+        timeLeft--;
+        timerTextEl.textContent = Math.max(0, timeLeft);
+        const pct = Math.max(0, (timeLeft / timerLimit) * 100);
+        timerBarEl.style.width = `${pct}%`;
+        if (pct <= 30) timerBarEl.style.backgroundColor = "#ef4444";
+        else if (pct <= 60) timerBarEl.style.backgroundColor = "#f59e0b";
+
+        if (timeLeft <= 0) {
+          stopTimer();
+          handleTimeout();
+        }
+      }, 1000);
+    }
+
+    function handleTimeout() {
+      if (locked) return;
+      locked = true;
+      const correctIdx = activeQuestions[currentQ].answer;
+      optionEls[correctIdx].classList.add("correct");
+      feedbackText.textContent = "⏰ Waktu habis! Lihat jawaban hijau.";
+      playTone("wrong");
+      vibrateBrief([60, 40, 60]);
+      speakId("Waktu habis");
+      goNextQuestion();
+    }
+
+    function goNextQuestion() {
+      setTimeout(() => {
+        currentQ++;
+        if (currentQ < activeQuestions.length) {
+          loadQuestion();
+        } else {
+          gameActive = false;
+          stopTimer();
+          const nama = document.getElementById("student-name").value.trim() || "Siswa";
+          const kelas = document.getElementById("student-class").value.trim() || "-";
+          document.getElementById("summary-student").textContent = `${nama} • Kelas ${kelas}`;
+          document.getElementById("final-score").textContent = score;
+          document.getElementById("end-screen").classList.remove("d-none");
+          speakId(`Terima kasih, skor kamu ${score}`);
+          sendRekapToSheets(score);
+        }
+      }, 1800);
+    }
+
+    function loadQuestion() {
+      const item = activeQuestions[currentQ];
+      const labels = ["A", "B", "C", "D"];
+      qIndexEl.textContent = currentQ + 1;
+      qTotalEl.textContent = activeQuestions.length;
+      mapelBadge.textContent = item.mapel;
+      questionText.textContent = item.q;
+      feedbackText.textContent = "Arahkan ujung jari telunjuk ke kotak jawaban & tahan 1,2 detik";
+      optionEls.forEach((el, idx) => {
+        el.textContent = `${labels[idx]}. ${item.options[idx]}`;
+        el.classList.remove("hovering", "correct", "wrong");
+      });
+      hoverIdx = -1;
+      dwellProgressEl.style.strokeDashoffset = RING_CIRCUMFERENCE;
+      locked = false;
+      startTimer();
+    }
+
+    function selectAnswer(idx) {
+      if (locked) return;
+      locked = true;
+      stopTimer();
+      dwellProgressEl.style.strokeDashoffset = RING_CIRCUMFERENCE;
+
+      const correctIdx = activeQuestions[currentQ].answer;
+      if (idx === correctIdx) {
+        score = Math.min(100, score + Math.round(100 / activeQuestions.length));
+        scoreEl.textContent = score;
+        optionEls[idx].classList.add("correct");
+        feedbackText.textContent = "✅ Hebat! Jawaban benar!";
+        playTone("correct");
+        vibrateBrief(50);
+        speakId("Benar, terima kasih");
+      } else {
+        optionEls[idx].classList.add("wrong");
+        optionEls[correctIdx].classList.add("correct");
+        feedbackText.textContent = "❌ Kurang tepat, lihat kotak hijau.";
+        playTone("wrong");
+        vibrateBrief([60, 40, 60]);
+        speakId("Kurang tepat");
+      }
+      goNextQuestion();
+    }
+
+    function checkHover(px, py) {
+      if (!gameActive || locked) {
+        dwellProgressEl.style.strokeDashoffset = RING_CIRCUMFERENCE;
+        optionEls.forEach(el => el.classList.remove("hovering"));
+        return;
+      }
+      const stageRect = stage.getBoundingClientRect();
+      let foundIdx = -1;
+      optionEls.forEach((el, idx) => {
+        const rect = el.getBoundingClientRect();
+        const x1 = rect.left - stageRect.left;
+        const x2 = rect.right - stageRect.left;
+        const y1 = rect.top - stageRect.top;
+        const y2 = rect.bottom - stageRect.top;
+        if (px >= x1 && px <= x2 && py >= y1 && py <= y2) foundIdx = idx;
+      });
+      optionEls.forEach((el, idx) => el.classList.toggle("hovering", idx === foundIdx));
+      if (foundIdx === -1) {
+        hoverIdx = -1;
+        dwellProgressEl.style.strokeDashoffset = RING_CIRCUMFERENCE;
+        return;
+      }
+      if (foundIdx !== hoverIdx) {
+        hoverIdx = foundIdx;
+        hoverStartTime = performance.now();
+      }
+      const ratio = Math.min((performance.now() - hoverStartTime) / DWELL_MS, 1);
+      dwellProgressEl.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
+      if (ratio >= 1) selectAnswer(foundIdx);
+    }
+
+    function onHandResults(results) {
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        cursorEl.style.display = "none";
+        dwellRingEl.style.display = "none";
+        handStatus.textContent = "Arahkan tangan ke depan kamera";
+        hoverIdx = -1;
+        optionEls.forEach(el => el.classList.remove("hovering"));
+        return;
+      }
+      const indexTip = results.multiHandLandmarks[0][8];
+      const px = (1 - indexTip.x) * stage.clientWidth;
+      const py = indexTip.y * stage.clientHeight;
+
+      cursorEl.style.display = "block";
+      cursorEl.style.left = `${px}px`;
+      cursorEl.style.top = `${py}px`;
+      dwellRingEl.style.display = "block";
+      dwellRingEl.style.left = `${px}px`;
+      dwellRingEl.style.top = `${py}px`;
+
+      handStatus.textContent = "Jari terdeteksi ✓";
+      checkHover(px, py);
+    }
+
+    async function initCamera() {
+      if (cameraStarted) return;
+      handStatus.textContent = "Memuat deteksi tangan...";
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.6
+      });
+      hands.onResults(onHandResults);
+      const camera = new Camera(videoEl, {
+        onFrame: async () => { await hands.send({ image: videoEl }); },
+        width: 960,
+        height: 540
+      });
+      await camera.start();
+      cameraStarted = true;
+    }
+
+    async function beginSession() {
+      const selectedMapel = selectMapel.value;
+      timerLimit = parseInt(selectTimer.value, 10) || 15;
+      activeQuestions = selectedMapel === "Semua"
+        ? [...allQuestions]
+        : allQuestions.filter(q => q.mapel === selectedMapel);
+
+      if (activeQuestions.length === 0) return;
+
+      rekapStatus.textContent = "";
+      document.getElementById("start-screen").classList.add("d-none");
+      document.getElementById("end-screen").classList.add("d-none");
+      score = 0;
+      currentQ = 0;
+      scoreEl.textContent = "0";
+      gameActive = true;
+      loadQuestion();
+
+      try {
+        await initCamera();
+      } catch (err) {
+        handStatus.textContent = "Kamera gagal diakses. Izinkan akses kamera di browser.";
+      }
+    }
+
+    document.getElementById("btn-start").addEventListener("click", beginSession);
+    document.getElementById("btn-restart").addEventListener("click", beginSession);
+    document.getElementById("btn-menu").addEventListener("click", () => {
+      stopTimer();
+      gameActive = false;
+      document.getElementById("end-screen").classList.add("d-none");
+      document.getElementById("start-screen").classList.remove("d-none");
+    });
+  </script>
+</body>
+</html>
