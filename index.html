@@ -231,13 +231,7 @@
             <option value="30">30 Detik</option>
           </select>
         </div>
-        <div class="col-12 text-start">
-          <label class="form-label small text-warning mb-1">URL Google Apps Script (Soal &amp; Rekap)</label>
-          <div class="input-group input-group-sm">
-            <input type="url" id="sheets-url" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
-            <button id="btn-load-sheets" class="btn btn-outline-warning" type="button">Muat Soal</button>
-          </div>
-          <div id="load-status" class="form-text text-info small">Sedang menggunakan bank soal bawaan.</div>
+        <div class="col-12 text-center mt-1">
           <div id="filter-warning" class="form-text text-warning small fw-semibold"></div>
         </div>
       </div>
@@ -261,7 +255,7 @@
   </div>
 
   <script>
-    const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbyoYgL52yod178UEPq6z3dsYue2SNGpoi_XtZNmz-qm4Rz5ReT7NqzyrlsBxiTIxcXeCg/exec";
+    const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbwugFabJ4PryL4aTnWzt40GnRcuD4TJb4w0FJLtRx76SLppiu5kOvgZPnV2DnELAa4Lww/exec";
 
     const DEFAULT_QUESTIONS = [
       { kelas: "1", mapel: "Matematika", q: "Berapakah hasil dari 4 + 3 ?", options: ["6", "7", "8", "9"], answer: 1 },
@@ -309,8 +303,6 @@
     const selectTimer = document.getElementById("select-timer");
     const kelasBadge = document.getElementById("kelas-badge");
     const mapelBadge = document.getElementById("mapel-badge");
-    const sheetsUrlInput = document.getElementById("sheets-url");
-    const loadStatus = document.getElementById("load-status");
     const filterWarning = document.getElementById("filter-warning");
     const rekapStatus = document.getElementById("rekap-status");
 
@@ -393,29 +385,24 @@
     });
     selectMapel.addEventListener("change", updateFilterPreview);
 
-    async function loadQuestionsFromSheets(url) {
-      if (!url) {
-        loadStatus.textContent = "Masukkan URL Web App Google Apps Script terlebih dahulu.";
-        return;
-      }
-      loadStatus.textContent = "Mengambil soal dari Google Sheets...";
+    async function loadQuestionsFromSheets(url = DEFAULT_SHEETS_URL) {
+      if (!url) return;
+      filterWarning.textContent = "Memuat bank soal...";
       try {
         const res = await fetch(url);
         const data = await res.json();
         if (Array.isArray(data) && data.length > 0) {
           allQuestions = data;
           populateMapelDropdown();
-          loadStatus.textContent = `Berhasil memuat ${data.length} soal dari Google Sheets ✓`;
         } else {
-          loadStatus.textContent = "Data kosong atau format sheet belum sesuai.";
+          updateFilterPreview();
         }
       } catch (err) {
-        loadStatus.textContent = "Gagal memuat. Pastikan Deploy Apps Script diset 'Anyone'.";
+        updateFilterPreview();
       }
     }
 
     if (DEFAULT_SHEETS_URL) {
-      sheetsUrlInput.value = DEFAULT_SHEETS_URL;
       loadQuestionsFromSheets(DEFAULT_SHEETS_URL);
     }
 
@@ -426,14 +413,10 @@
       } catch (e) {}
     });
 
-    document.getElementById("btn-load-sheets").addEventListener("click", () => {
-      loadQuestionsFromSheets(sheetsUrlInput.value.trim());
-    });
-
     async function sendRekapToSheets(finalScore) {
-      const url = sheetsUrlInput.value.trim();
+      const url = DEFAULT_SHEETS_URL;
       if (!url) {
-        rekapStatus.textContent = "Rekap tidak dikirim (URL Google Sheets kosong).";
+        rekapStatus.textContent = "Rekap tidak dikirim (URL belum diatur).";
         return;
       }
       rekapStatus.textContent = "Mengirim rekap skor ke Google Sheets...";
